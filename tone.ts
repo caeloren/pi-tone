@@ -406,8 +406,9 @@ class CanvasTerminal implements Terminal {
     const erase = new Set<number>();
     let firstRow = -1;
     let screenClear = false;
-    // Recognize only Pi's own fullscreen layout: every redrawn row starts with CUP(row,1) and EL(2),
-    // and a full redraw starts with ED(2). No text width is estimated and no cursor is emulated.
+    // Recognize only Pi's own fullscreen layout: every redrawn row is erased with CUP(row,1) and EL(2), and a
+    // full redraw erases every row, after ED(2) unless Pi keeps uploaded Kitty images. No text width is
+    // estimated and no cursor is emulated.
     for (let i = 0; i < parts.length; i += 1) {
       const part = parts[i];
       if (!part) continue;
@@ -1391,8 +1392,10 @@ export default function (pi: ExtensionAPI): void {
         tui.terminal = adapter;
         if (tui.terminal !== adapter) throw new Problem("Pi did not accept the canvas.", `Run /reload, then run ${command}.`);
         return {
-          // Pi renders this empty widget with every frame, so a canvas that has to stop is noticed even
-          // when its output no longer passes through the adapter.
+          // Pi renders this empty widget with every frame that renders components, so a canvas that has to
+          // stop is noticed even when its output no longer passes through the adapter. A fullscreen frame that
+          // only scrolls or moves a selection reuses the last output; such a canvas is noticed at the next frame
+          // that renders components.
           render: () => {
             if (binding.state !== undefined && !canvasCurrent(binding)) checkCanvas(binding);
             return [];
@@ -1861,9 +1864,9 @@ export default function (pi: ExtensionAPI): void {
         ? `Apply the ${only.name} palette and save it as your selection.`
         : `Apply ${candidates.has("") ? `the ${command.slice(5)} palette, or ` : ""}a palette named ${command.slice(5)} followed by a space and more text, and save it as your selection.`,
       getArgumentCompletions: (prefix) => {
-        // Pi shows these as they are. Like Pi's own suggestions they ignore letter case; those that start with the
-        // text as typed come first, so a whole name typed is the highlighted one. Spaces still count, and the
-        // command itself still needs the exact name.
+        // Pi shows these in this order and highlights the one equal to the text typed, or else the first that starts
+        // with it. Like Pi's own suggestions they ignore letter case; those that start with the text as typed come
+        // first, so the highlighted one is at the top. Spaces still count, and the command still needs the exact name.
         const folded = prefix.toLowerCase();
         const typed: { value: string; label: string }[] = [];
         const other: { value: string; label: string }[] = [];

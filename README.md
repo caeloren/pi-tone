@@ -8,7 +8,7 @@ Sixteen palettes are built in, and you can add your own as JSON files. Your sele
 
 Pi Tone does not change your terminal's settings, Pi's settings, or Pi's theme files. The only file it writes is your saved selection.
 
-Pi Tone 1.0.0 is verified with Pi 1.5.2; other Pi versions may need an update. Author: `caeloren`. License: [Sustainable Use License 1.0](LICENSE) (`SUL-1.0`).
+Pi Tone 1.0.0 is verified with Pi 1.6.0; other Pi versions may need an update. Author: `caeloren`. License: [Sustainable Use License 1.0](LICENSE) (`SUL-1.0`).
 
 ## 2. Usage
 
@@ -40,7 +40,7 @@ A palette's command is `/tone-` followed by its file name without `.json`. Run c
 | `柔和 色.json` | `/tone-柔和 色` |
 
 - Type `/tone-` to see the palettes; completion suggests matching names. Names must match exactly, including case and spaces, so `soft gray` and `soft  gray` (two spaces) are different palettes.
-- Pi's suggestion list ignores letter case, and Enter runs the highlighted suggestion. When two names differ only in case, such as your `Dark.json` and the built-in `dark`, choose with the arrow keys, or press Esc to close the list and then press Enter.
+- Pi's suggestion list ignores letter case. In the list of commands, Enter runs the highlighted suggestion. For a name with spaces, such as `soft gray`, the list after the first space suggests the rest of the name, and there Enter only fills in the highlighted rest; press Enter again to run it. When two names differ only in case, such as your `Dark.json` and the built-in `dark`, choose with the arrow keys, or press Esc to close the list and then press Enter.
 - `/tone-off` is the only other command.
 - Pi Tone reads a palette when you apply it, so after editing one, run its command again. After adding a palette with a new name, or renaming or deleting one, run `/reload` to update the commands; a renamed file also needs a matching `name`. Adding or deleting your own copy of a built-in palette takes effect the next time you run its command.
 
@@ -205,7 +205,7 @@ Saved as `blue-dark.json` with `"name": "blue-dark"`, it replaces the built-in `
 
 ### 2.7 Color roles
 
-Pi 1.5.2 has 56 TUI color roles. FG roles color text and BG roles color backgrounds; section 2.6 shows the shade each role uses in the built-in palettes.
+Pi 1.6.0 has 56 TUI color roles. FG roles color text and BG roles color backgrounds; section 2.6 shows the shade each role uses in the built-in palettes.
 
 #### General interface
 
@@ -285,7 +285,7 @@ Pi 1.5.2 has 56 TUI color roles. FG roles color text and BG roles color backgrou
 | `syntaxOperator` | FG | Operators |
 | `syntaxPunctuation` | FG | Punctuation |
 
-Pi colors only the parts of code its highlighter marks. Most languages leave operators and punctuation unmarked, so they appear in the default foreground color.
+In highlighted code, Pi uses these roles only where its highlighter marks it, and `text` for the rest. Most languages leave operators and punctuation unmarked, so they appear in the `text` color.
 
 #### Thinking levels and Bash mode
 
