@@ -350,4 +350,5 @@ To change the Pi theme under your palette, run `/tone-off`, choose the Pi theme 
 - Pi Tone makes no network requests, collects no telemetry, runs no external programs, watches no files, and never executes palette content.
 
 
-https://github.com/user-attachments/assets/7a699b9d-1a9a-4b9b-bee7-e73ff9cfcf29
+https://github.com/user-attachments/assets/d8f71cc8-dac3-405a-b354-d934509bc0af
+
