@@ -8,7 +8,7 @@ Sixteen palettes are built in, and you can add your own as JSON files. Your sele
 
 Pi Tone does not change your terminal's settings, Pi's settings, or Pi's theme files. The only file it writes is your saved selection.
 
-Pi Tone 1.0.0 is verified with Pi 1.6.0; other Pi versions may need an update. Author: `caeloren`. License: [Sustainable Use License 1.0](LICENSE) (`SUL-1.0`).
+Pi Tone 1.0.0 is verified with Pi 1.6.1; other Pi versions may need an update. Author: `caeloren`. License: [Sustainable Use License 1.0](LICENSE) (`SUL-1.0`).
 
 ## 2. Usage
 
@@ -66,7 +66,7 @@ Files with other extensions, such as `dark.JSON` or `notes.txt`, are ignored.
 
 - Pi Tone palettes are not Pi theme files. Keep them in `<agent>/pi-tone/themes/`, not in Pi's `<agent>/themes/`.
 - A palette of yours with the same name as a built-in palette replaces it completely. The two are never merged, and if your file is invalid or unreadable, Pi Tone reports it instead of using the built-in palette.
-- `<agent>/pi-tone/` and `<agent>/pi-tone/themes/` must be real folders, not links. If either is a link, is not a folder, or cannot be read, every palette command, including the built-in ones, stops working until you fix it and run `/reload`. `/tone-off` keeps working.
+- `<agent>/pi-tone/` and `<agent>/pi-tone/themes/` must be real folders, not links. If either is a link, is not a folder, or cannot be read, every palette command, including the built-in ones, shows an error until you fix it, and `/tone-off` keeps working. Pi Tone checks the folders again each time you run a palette command. If the problem was already there at startup or `/reload`, run `/reload` after fixing it to load your own palettes.
 
 Pi Tone never creates, edits, or deletes files in your palette folder; without the folder, only the built-in palettes are available. Create it yourself:
 
@@ -205,7 +205,7 @@ Saved as `blue-dark.json` with `"name": "blue-dark"`, it replaces the built-in `
 
 ### 2.7 Color roles
 
-Pi 1.6.0 has 56 TUI color roles. FG roles color text and BG roles color backgrounds; section 2.6 shows the shade each role uses in the built-in palettes.
+Pi 1.6.1 has 56 TUI color roles. FG roles color text and BG roles color backgrounds; section 2.6 shows the shade each role uses in the built-in palettes.
 
 #### General interface
 
@@ -336,7 +336,7 @@ To change the Pi theme under your palette, run `/tone-off`, choose the Pi theme 
 - Pi Tone checks a palette completely before changing anything, and saves the selection only after its colors and canvas are both shown. If applying fails, the previous look is restored, and an invalid palette file never turns off the palette in use. What another extension took over meanwhile is not taken back: a theme it set stays, and a previous canvas stops as described below.
 - If a palette fails after it has replaced your Pi theme, Pi's theme handling stays paused. Pi Tone then runs `/reload` itself when it safely can; otherwise the message says what gives the handling back: `/reload` or `/tone-off` when no selection is saved; `/tone-off` when one is saved, since `/reload` tries the saved palette again; and `/reload` when the saved selection cannot be read.
 - If the palette is shown but cannot be saved, an error says so; the palette stays for the current session.
-- If the canvas cannot keep drawing safely, for example because Pi writes output the canvas does not recognize, another extension takes over Pi's terminal output, or another extension removes the canvas while you apply another palette with a canvas, Pi Tone stops the canvas, restores your Pi theme's colors, keeps your selection, and shows an error that says how to try again.
+- If the canvas cannot keep drawing safely, for example because Pi writes output the canvas does not recognize (such as a color that another extension writes in a form Pi itself does not use), another extension takes over Pi's terminal output, or another extension removes the canvas while you apply another palette with a canvas, Pi Tone stops the canvas, restores your Pi theme's colors, keeps your selection, and shows an error that says how to try again.
 - If another extension removes the canvas at any other time, the canvas stops without a message, and the palette's colors stay until you run the palette's command again, `/reload`, or `/tone-off`.
 - If `/tone-off` cannot delete the saved selection, it shows an error and does not reload.
 - If a palette command says that Pi has not finished reloading its theme, Pi's last reload stopped before Pi applied its theme, usually with a "Reload failed" error from Pi. Fix what Pi reported and run `/reload`. Until a reload finishes, palettes cannot be applied, and `/tone-off` can clear your selection but cannot bring back Pi's own theme.
@@ -344,7 +344,7 @@ To change the Pi theme under your palette, run `/tone-off`, choose the Pi theme 
 ### 3.3 Messages and safety
 
 - Messages are in English and use Pi's own notifications: an error when something failed or cannot be used, a warning when you only need to wait or correct a command, and a plain message for success. Each says what happened and, when something needs your action, what to do.
-- Problems found at startup or `/reload`, such as skipped files, are listed together in one error, ten at most, followed by the number of the rest. A problem with your saved palette is reported once, together with the file or folder problem that causes it.
+- Each time a session starts, including after `/reload`, problems with palette file names and types, with the palette folder, and with your saved selection are listed together in one error, ten at most, followed by the number of the rest. A problem with your saved palette is reported once, together with the file or folder problem that causes it. A problem inside a palette file is reported when the palette is used, as when your saved palette is restored.
 - Control characters in file names and paths are shown as escapes such as `\u001b`.
 - A palette file may be at most 256 KiB.
 - Pi Tone makes no network requests, collects no telemetry, runs no external programs, watches no files, and never executes palette content.

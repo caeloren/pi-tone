@@ -232,9 +232,54 @@ interface FramePart {
   kind: "text" | "csi" | "escape" | "string";
 }
 
+// What a color and style sequence (SGR) does to the default foreground and background: true when a channel
+// becomes the default, false when it gets a color, absent when it does not change. Every style code is
+// accepted, since terminals ignore the ones they do not know. Colors must use the forms Pi writes: 38, 48 or
+// 58, then 5 and an index, or 2 and red, green and blue, each a number from 0 to 255; terminals read any other
+// color form (another color space, a missing, empty or out-of-range value) in different ways. A sequence with
+// a colon is read in different ways too: with sub-parameters, ignored in part or in whole, or with each colon
+// read as a semicolon. So it is accepted only when none of its numbers is empty (which means 0) or a color or
+// reset code, and then no reading changes a color: the canvas keeps its record of which colors are the
+// default, and the terminal shows the styles as it reads them. For anything else the result is undefined,
+// and the canvas stops instead of guessing.
+interface SgrEffect { foreground?: boolean; background?: boolean }
+const changesColors = (code: number): boolean => code === 0 || (code >= 30 && code <= 49) || code === 58 || code === 59
+  || (code >= 90 && code <= 97) || (code >= 100 && code <= 107);
+function sgrEffect(parameters: string): SgrEffect | undefined {
+  if (!/^[0-9:;]*$/.test(parameters)) return undefined;
+  if (parameters.includes(":")) {
+    return parameters.split(/[:;]/).some((value) => changesColors(Number(value || "0"))) ? undefined : {};
+  }
+  const values = parameters.split(";");
+  const number = (value: string | undefined): value is string => value !== undefined && /^[0-9]+$/.test(value);
+  const effect: SgrEffect = {};
+  for (let i = 0; i < values.length; i += 1) {
+    const code = Number(values[i] || "0");
+    if (code === 38 || code === 48 || code === 58) {
+      const mode = values[i + 1];
+      const operands = !number(mode) ? 0 : Number(mode) === 5 ? 1 : Number(mode) === 2 ? 3 : 0;
+      if (operands === 0) return undefined;
+      for (let k = i + 2; k <= i + operands + 1; k += 1) {
+        const operand = values[k];
+        if (!number(operand) || Number(operand) > 255) return undefined;
+      }
+      if (code === 38) effect.foreground = false;
+      else if (code === 48) effect.background = false;
+      i += operands + 1;
+      continue;
+    }
+    if (code === 0) effect.foreground = effect.background = true;
+    else if (code === 39) effect.foreground = true;
+    else if (code === 49) effect.background = true;
+    else if ((code >= 30 && code <= 37) || (code >= 90 && code <= 97)) effect.foreground = false;
+    else if ((code >= 40 && code <= 47) || (code >= 100 && code <= 107)) effect.background = false;
+  }
+  return effect;
+}
+
 // The canvas understands only these parts of Pi's fullscreen frames: text without line feeds,
-// colors and styles, cursor placement and movement, cursor visibility and shape, harmless input
-// modes, and opaque strings. The full-screen clear and the row erase are checked in paintFrame.
+// colors and styles (see sgrEffect), cursor placement and movement, cursor visibility and shape, harmless
+// input modes, and opaque strings. The full-screen clear and the row erase are checked in paintFrame.
 // Anything else (erasing or inserting characters, scrolling, line feeds, unknown sequences) could
 // leave cells unpainted, so the canvas stops instead of guessing.
 const harmlessPrivateModes = new Set(["1", "12", "25", "1000", "1002", "1003", "1004", "1005", "1006", "1015", "1016", "2004", "2026"]);
@@ -246,7 +291,7 @@ function supportedPart(part: FramePart): boolean {
   const match = /^\x1b\[([0-?]*)([ -/]*)([@-~])$/.exec(part.value);
   const [, parameters = "", intermediates = "", final = ""] = match ?? [];
   return match !== null && (
-    (intermediates === "" && final === "m" && /^[0-9:;]*$/.test(parameters))
+    (intermediates === "" && final === "m" && sgrEffect(parameters) !== undefined)
     || (intermediates === "" && /^[ABCDEFGHadef`]$/.test(final) && /^[0-9;]*$/.test(parameters))
     || (intermediates === "" && /^[su]$/.test(final) && parameters === "")
     || (intermediates === "" && final === "u" && /^[<>=?][0-9;]*$/.test(parameters))
@@ -360,41 +405,14 @@ class CanvasTerminal implements Terminal {
   }
 
   private sgr(sequence: string): string {
-    const parameters = sequence.slice(2, -1);
-    if (!/^[0-9;:]*$/.test(parameters)) return sequence;
-    let foregroundTouched = false;
-    let backgroundTouched = false;
-    const parts = parameters.split(";");
-    for (let i = 0; i < parts.length; i += 1) {
-      const part = parts[i] ?? "";
-      const colon = part.indexOf(":");
-      const code = Number((colon === -1 ? part : part.slice(0, colon)) || "0");
-      if (code === 0) {
-        this.foregroundDefault = this.backgroundDefault = true;
-        foregroundTouched = backgroundTouched = true;
-      } else if (code === 39) {
-        this.foregroundDefault = true;
-        foregroundTouched = true;
-      } else if (code === 49) {
-        this.backgroundDefault = true;
-        backgroundTouched = true;
-      } else if ((code >= 30 && code <= 37) || (code >= 90 && code <= 97) || code === 38) {
-        this.foregroundDefault = false;
-        foregroundTouched = true;
-      } else if ((code >= 40 && code <= 47) || (code >= 100 && code <= 107) || code === 48) {
-        this.backgroundDefault = false;
-        backgroundTouched = true;
-      }
-      // Skip color operands, including zero-valued channels and SGR 58 underline color.
-      if ((code === 38 || code === 48 || code === 58) && colon === -1) {
-        if (parts[i + 1] === "2") i += 4;
-        else if (parts[i + 1] === "5") i += 2;
-      }
-    }
+    // paintFrame paints a frame only when sgrEffect understands every color and style sequence in it.
+    const effect = sgrEffect(sequence.slice(2, -1)) ?? {};
+    if (effect.foreground !== undefined) this.foregroundDefault = effect.foreground;
+    if (effect.background !== undefined) this.backgroundDefault = effect.background;
     // Bold/italic/faint/etc. never trigger redundant foreground/background output.
     return sequence
-      + (foregroundTouched && this.foregroundDefault ? this.paint?.foreground ?? "" : "")
-      + (backgroundTouched && this.backgroundDefault ? this.paint?.background ?? "" : "");
+      + (effect.foreground === true ? this.paint?.foreground ?? "" : "")
+      + (effect.background === true ? this.paint?.background ?? "" : "");
   }
 
   private paintFrame(parts: readonly FramePart[]): string {
@@ -1138,11 +1156,16 @@ interface FolderProblem {
   message: string;
   fix: string;
 }
-const stillOff = "Until then, no palette can be used, but /tone-off still works.";
-function folderIssue(error: unknown): FolderProblem {
-  return error instanceof PlacementError
-    ? { message: causeOf(error), fix: `Remove this copy of Pi Tone, install it from a folder that does not contain your palette folder and is not inside it, then run /reload. ${stillOff}` }
-    : { message: `Your palette folder ${shown(paletteFolder())} cannot be used: ${causeOf(error)}`, fix: `Fix it, then run /reload. ${stillOff}` };
+const stillOff = "no palette can be used, but /tone-off still works.";
+// `command` is the palette command that found the problem. Without one, Pi Tone found it while loading, when
+// none of your own palettes could be listed, so /reload lists them once the folder is fixed. Every use checks
+// the folder again, so the palette commands that exist work as soon as it is fixed.
+function folderIssue(error: unknown, command?: string): FolderProblem {
+  if (error instanceof PlacementError) {
+    return { message: causeOf(error), fix: `Remove this copy of Pi Tone, install it from a folder that does not contain your palette folder and is not inside it, then run /reload. Until then, ${stillOff}` };
+  }
+  const fix = command === undefined ? "Fix it, then run /reload to load your palettes." : `Fix it, then run ${command} again.`;
+  return { message: `Your palette folder ${shown(paletteFolder())} cannot be used: ${causeOf(error)}`, fix: `${fix} Until it is fixed, ${stillOff}` };
 }
 
 // The palette folder as the user configured it, for messages.
@@ -1251,6 +1274,8 @@ export default function (pi: ExtensionAPI): void {
   let themeHandlingPaused = false;
   // The theme that the previous runtime of this process left on screen with Pi's theme handling paused.
   let pausedTheme: { readonly colors: unknown } | undefined;
+  // Why the palette folder could not be used when this runtime set Pi Tone up, for the messages of its session
+  // start only: Pi sets Pi Tone up again for every session start. Palette commands check the folder again.
   let folderProblem: FolderProblem | undefined;
 
   const canvasKey = "pi-tone:canvas";
@@ -1441,16 +1466,16 @@ export default function (pi: ExtensionAPI): void {
     }
   }
 
-  // Resolve the name again for every use. A present user file owns the name even when it cannot be
-  // used; only its absence lets the built-in palette of the same name be used.
+  // Resolve the name again for every use, and check the palette folder again: no earlier check is reused. A
+  // present user file owns the name even when it cannot be used; only its absence lets the built-in palette
+  // of the same name be used.
   function readTone(candidate: Candidate): PreparedTone {
     const { name } = candidate;
     const command = `/tone-${shown(name)}`;
     requireToneName(name);
-    if (folderProblem !== undefined) throw new Problem(folderProblem.message, folderProblem.fix);
     let directory: string | undefined;
     try { directory = userThemeDirectory(); } catch (error) {
-      const problem = folderIssue(error);
+      const problem = folderIssue(error, command);
       throw new Problem(problem.message, problem.fix);
     }
     if (directory !== undefined) {
@@ -1465,7 +1490,7 @@ export default function (pi: ExtensionAPI): void {
         present = readdirSync(directory, { encoding: "buffer" }).some((entry) => entry.equals(wanted));
       } catch (error) {
         if (!missing(error)) {
-          const problem = folderIssue(error);
+          const problem = folderIssue(error, command);
           throw new Problem(problem.message, problem.fix);
         }
         present = false; // The folder was removed since the check above: there is no user palette.
@@ -2042,7 +2067,11 @@ export default function (pi: ExtensionAPI): void {
         nativeRecoveryRequired = false;
         themeHandlingPaused = false;
       }
-      if (removeWidget) ctx.ui.setWidget(widgetKey, undefined);
+      // A widget that cannot be removed draws nothing once the restore has settled, and whatever waits for
+      // the restore must never be left waiting.
+      if (removeWidget) {
+        try { ctx.ui.setWidget(widgetKey, undefined); } catch { /* Nothing is left that draws or waits. */ }
+      }
       resolveReady(success);
     }
     cancelDeferredRestore = () => settle(false, true);
