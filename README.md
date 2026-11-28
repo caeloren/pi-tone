@@ -8,25 +8,25 @@ Sixteen palettes are built in, and you can add your own as JSON files. Your sele
 
 Pi Tone does not change your terminal's settings, Pi's settings, or Pi's theme files. The only file it writes is your saved selection.
 
-Pi Tone 1.0.0 is verified with Pi 1.6.1; other Pi versions may need an update. Author: `caeloren`. License: [Sustainable Use License 1.0](LICENSE) (`SUL-1.0`).
+Pi Tone 1.0.0 is verified with Pi 1.7.0; it supports only the latest Pi release, on macOS, Windows, and Linux. Author: `caeloren`. License: [Sustainable Use License 1.0](LICENSE) (`SUL-1.0`).
 
 ## 2. Usage
 
-### 2.1 Install, update, and remove
+### 2.1 Install, update, and uninstall
 
-Run these commands in a shell:
+Pi Tone is installed with git from this repository; it is not published on npm. Run these commands in a shell:
 
 ```bash
 pi install git:github.com/caeloren/pi-tone
 pi update git:github.com/caeloren/pi-tone
-pi remove git:github.com/caeloren/pi-tone
+pi uninstall git:github.com/caeloren/pi-tone
 ```
 
 - After updating Pi Tone, run `/reload` in any Pi session that is already running. After updating Pi itself, restart Pi.
 - Pi keeps Pi Tone in its own folder, `<agent>/git/github.com/caeloren/pi-tone` (or `.pi/git/github.com/caeloren/pi-tone` in the project with `-l`), and an update can delete every file there that is not part of Pi Tone. Keep nothing of yours in that folder: your palettes belong in `<agent>/pi-tone/themes/` (section 2.3). Move any you have kept there before you update.
-- Before removing Pi Tone, run `/tone-off` in Pi. If you skip it, your saved selection stays in `<agent>/pi-tone.json` (section 2.3) and returns if you reinstall; you can delete that file yourself. Removing never deletes your palettes; delete `<agent>/pi-tone/` if you no longer need them.
-- For a project install, add `-l` (`--local`) to `install` and `remove`. Pi loads project packages only after you trust the project, and the saved selection is still shared by all projects.
-- To install from a downloaded copy of this repository, run `pi install /absolute/path/to/pi-tone`, and remove it with `pi remove` and the same path. Pi loads Pi Tone from that folder, so keep it; to update, replace its files and run `/reload`. The copy's folder must not contain your palette folder or be inside it, so do not use `<agent>/pi-tone/`; otherwise Pi Tone shows an error and no palette can be used.
+- Before uninstalling Pi Tone, run `/tone-off` in Pi. If you skip it, your saved selection stays in `<agent>/pi-tone.json` (section 2.3) and returns if you reinstall; you can delete that file yourself. Uninstalling never deletes your palettes; delete `<agent>/pi-tone/` if you no longer need them.
+- For a project install, add `-l` (`--local`) to `install` and `uninstall`. Pi loads project packages only after you trust the project, and the saved selection is still shared by all projects.
+- `pi remove` is another name for `pi uninstall`.
 
 ### 2.2 Commands and file names
 
@@ -37,9 +37,8 @@ A palette's command is `/tone-` followed by its file name without `.json`. Run c
 | Built-in `dark` | `/tone-dark` |
 | `soft.json` | `/tone-soft` |
 | `soft gray.json` | `/tone-soft gray` |
-| `柔和 色.json` | `/tone-柔和 色` |
 
-- Type `/tone-` to see the palettes; completion suggests matching names. Names must match exactly, including case and spaces, so `soft gray` and `soft  gray` (two spaces) are different palettes.
+- Type `/tone-` to see the palettes; completion suggests matching names. Names can use letters from any language. Names must match exactly, including case and spaces, so `soft gray` and `soft  gray` (two spaces) are different palettes.
 - Pi's suggestion list ignores letter case. In the list of commands, Enter runs the highlighted suggestion. For a name with spaces, such as `soft gray`, the list after the first space suggests the rest of the name, and there Enter only fills in the highlighted rest; press Enter again to run it. When two names differ only in case, such as your `Dark.json` and the built-in `dark`, choose with the arrow keys, or press Esc to close the list and then press Enter.
 - `/tone-off` is the only other command.
 - Pi Tone reads a palette when you apply it, so after editing one, run its command again. After adding a palette with a new name, or renaming or deleting one, run `/reload` to update the commands; a renamed file also needs a matching `name`. Adding or deleting your own copy of a built-in palette takes effect the next time you run its command.
@@ -62,7 +61,7 @@ Files with other extensions, such as `dark.JSON` or `notes.txt`, are ignored.
 | `<agent>/pi-tone/themes/` | Your palettes |
 | `<agent>/pi-tone.json` | Your saved selection |
 
-`<agent>` is Pi's agent folder: `~/.pi/agent`, or the folder in `PI_CODING_AGENT_DIR` when it is set.
+`<agent>` is Pi's agent folder: `~/.pi/agent`, or the folder that Pi's `--agent-dir` option or the `PI_CODING_AGENT_DIR` variable names; `--agent-dir` wins when both are set.
 
 - Pi Tone palettes are not Pi theme files. Keep them in `<agent>/pi-tone/themes/`, not in Pi's `<agent>/themes/`.
 - A palette of yours with the same name as a built-in palette replaces it completely. The two are never merged, and if your file is invalid or unreadable, Pi Tone reports it instead of using the built-in palette.
@@ -78,7 +77,7 @@ mkdir -p "$HOME/.pi/agent/pi-tone/themes"
 New-Item -ItemType Directory -Force -Path (Join-Path $HOME ".pi/agent/pi-tone/themes")
 ```
 
-With `PI_CODING_AGENT_DIR` set, create `pi-tone/themes` inside that folder instead.
+With `--agent-dir` or `PI_CODING_AGENT_DIR`, create `pi-tone/themes` inside that folder instead.
 
 ### 2.4 Write a palette
 
@@ -205,7 +204,7 @@ Saved as `blue-dark.json` with `"name": "blue-dark"`, it replaces the built-in `
 
 ### 2.7 Color roles
 
-Pi 1.6.1 has 56 TUI color roles. FG roles color text and BG roles color backgrounds; section 2.6 shows the shade each role uses in the built-in palettes.
+Pi 1.7.0 has 56 TUI color roles. FG roles color text and BG roles color backgrounds; section 2.6 shows the shade each role uses in the built-in palettes.
 
 #### General interface
 
@@ -327,7 +326,7 @@ To change the Pi theme under your palette, run `/tone-off`, choose the Pi theme 
 - It works only in Pi's interactive TUI. In RPC, JSON, and print modes, it shows no messages and does not read, apply, or save palettes or your selection.
 - While a palette is active, Pi's theme handling is paused: Pi does not reload edited Pi theme files or follow your terminal's dark or light changes. `/tone-off` brings it back.
 - Another extension that changes Pi's theme replaces the palette, as browsing themes in `/settings` does. If it does so while a session starts, your saved palette may not be restored; run the palette's command again.
-- Exact colors need truecolor output. If your terminal supports truecolor but Pi uses 256 colors, as can happen inside tmux, set `PI_TRUE_COLOR=1`, or set `terminal.trueColor` to `true` in Pi's settings. Terminal apps and their settings, such as transparency, minimum contrast, and how faint text is drawn, also change what you see; Pi Tone is not certified for every terminal app and platform.
+- Exact colors need truecolor output. If your terminal supports truecolor but Pi uses 256 colors, as can happen inside tmux, set `PI_TRUE_COLOR=1`, or set `terminal.trueColor` to `true` in Pi's settings. Terminal apps and their settings, such as transparency, minimum contrast, and how faint text is drawn, also change what you see.
 - There is no automatic contrast adjustment. In the built-in palettes, pending, successful, and failed tool panels share one background, errors and warnings share one color, and the thinking levels use two border colors; rely on Pi's labels and symbols to tell them apart. Transcript search matches other than the current one have the canvas background, so on it only Pi's underline marks them.
 - Not supported: switching palettes automatically, such as with the system's dark or light mode, and per-project selections.
 

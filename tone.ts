@@ -657,7 +657,7 @@ function readBytes(fd: number, limit: number): Buffer {
 
 function readFile(path: string, limit: number): Buffer {
   if (realpathSync(path) !== path) throw new Error("It is a link, or it is inside a linked folder.");
-  const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
+  const fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0));
   try {
     return readBytes(fd, limit);
   } finally {
@@ -772,7 +772,7 @@ function savePreference(name: string): void {
   } catch (error) {
     if (!missing(error)) throw error;
   }
-  const flags = constants.O_RDWR | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0);
+  const flags = constants.O_RDWR | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0);
   const fd = openSync(path, flags | (existing ? 0 : constants.O_CREAT | constants.O_EXCL), 0o600);
   // A file made by this save is removed again unless the save finishes, so a failed first save leaves no
   // empty selection behind.
@@ -840,7 +840,6 @@ function clearPreference(): void {
 
 function resolver(document: Record<string, unknown>): (value: unknown) => Value {
   const vars = document["vars"] === undefined ? {} : object(document["vars"], "vars");
-  const cache = new Map<string, Value>();
   // Whether visible text would work as a color value: a variable of this file or a color.
   const works = (text: string): boolean => Object.hasOwn(vars, text) || parses(text);
   // A missing variable that looks like a defined one, whose name has whitespace or invisible characters.
@@ -854,8 +853,6 @@ function resolver(document: Record<string, unknown>): (value: unknown) => Value 
   function resolve(value: unknown): Value {
     const chain = new Set<string>();
     while (typeof value === "string" && value !== "" && !value.startsWith("#") && !/^ok(lch|hsl)\(/i.test(value)) {
-      const cached = cache.get(value);
-      if (cached !== undefined) { value = cached; break; }
       if (!Object.hasOwn(vars, value)) throw new Error(oddValue(value, works) ?? lookalike(value) ?? `Missing color variable ${shown(value)}.`);
       if (chain.has(value)) throw new Error(`Circular color variable ${shown(value)}.`);
       chain.add(value);
@@ -869,7 +866,6 @@ function resolver(document: Record<string, unknown>): (value: unknown) => Value 
         throw new Error(oddValue(value, works) ?? outOfRange(value, error) ?? causeOf(error));
       }
     }
-    for (const name of chain) cache.set(name, value);
     return value;
   }
   for (const name of Object.keys(vars)) checked(variableSubject(name), () => resolve(vars[name]));
@@ -1123,12 +1119,13 @@ function encloses(outer: string, inner: string): boolean {
   }
 }
 
-// The folder Pi loaded this copy of Pi Tone from, found when Pi Tone loads. Moving or removing the folder
-// later does not change which copy is running, so it is not looked up again.
-let loadedFrom: string | undefined;
-function packageFolder(): string {
-  loadedFrom ??= realpathSync(fileURLToPath(new URL("./", import.meta.url)));
-  return loadedFrom;
+// The real folder that holds this copy of Pi Tone, looked up again for every check. Undefined when the folder
+// is gone, as after Pi Tone is uninstalled while Pi runs: a folder that is not there holds no palettes.
+function packageFolder(): string | undefined {
+  try { return realpathSync(fileURLToPath(new URL("./", import.meta.url))); } catch (error) {
+    if (missing(error)) return undefined;
+    throw error;
+  }
 }
 
 function userThemeDirectory(): string | undefined {
@@ -1141,8 +1138,8 @@ function userThemeDirectory(): string | undefined {
   const userRoot = join(agent, "pi-tone");
   const directory = join(userRoot, "themes");
   // Package updates may clean the package tree, so it must never contain or sit inside user data.
-  const contains = encloses(packageRoot, directory);
-  const inside = encloses(directory, packageRoot);
+  const contains = packageRoot !== undefined && encloses(packageRoot, directory);
+  const inside = packageRoot !== undefined && encloses(directory, packageRoot);
   if (contains || inside) {
     const relation = contains && inside ? "is" : contains ? "contains" : "is inside";
     throw new PlacementError(`Pi Tone is installed in ${shown(packageRoot)}, which ${relation} your palette folder ${shown(directory)}.`);
@@ -1162,7 +1159,7 @@ const stillOff = "no palette can be used, but /tone-off still works.";
 // the folder again, so the palette commands that exist work as soon as it is fixed.
 function folderIssue(error: unknown, command?: string): FolderProblem {
   if (error instanceof PlacementError) {
-    return { message: causeOf(error), fix: `Remove this copy of Pi Tone, install it from a folder that does not contain your palette folder and is not inside it, then run /reload. Until then, ${stillOff}` };
+    return { message: causeOf(error), fix: `Uninstall this copy of Pi Tone and install it where its folder neither contains your palette folder nor is inside it, then run /reload. Until then, ${stillOff}` };
   }
   const fix = command === undefined ? "Fix it, then run /reload to load your palettes." : `Fix it, then run ${command} again.`;
   return { message: `Your palette folder ${shown(paletteFolder())} cannot be used: ${causeOf(error)}`, fix: `${fix} Until it is fixed, ${stillOff}` };
