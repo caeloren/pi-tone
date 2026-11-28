@@ -732,7 +732,8 @@ function readPreference(): string | undefined {
   if (tone === "") throw new Problem("Its palette name is empty.", replaceSelection);
   // Validate the logical name when resolving the saved choice, so its discovery
   // diagnostic and restoration failure can be reported together without duplication.
-  return tone;
+  // A name saved in another Unicode form is the same name.
+  return toneName(tone);
 }
 
 function writeBytes(fd: number, bytes: Buffer): void {
@@ -751,7 +752,7 @@ function savedName(bytes: Buffer): string | undefined {
   try {
     const document = parseDocument(bytes);
     const tone = document["tone"];
-    return Object.keys(document).length === 1 && typeof tone === "string" ? tone : undefined;
+    return Object.keys(document).length === 1 && typeof tone === "string" ? toneName(tone) : undefined;
   } catch {
     return undefined;
   }
@@ -903,8 +904,8 @@ function parsePatch(document: Record<string, unknown>, name: string): Patch {
     if (!isDocumentKey(key)) throw new Error(unknownName("property", key, isDocumentKey));
   }
   const declared = document["name"];
-  if (declared !== name) {
-    const lookalike = typeof declared === "string" && declared !== "" && visible(declared) === visible(name);
+  if (typeof declared !== "string" || toneName(declared) !== name) {
+    const lookalike = typeof declared === "string" && declared !== "" && visible(toneName(declared)) === visible(name);
     throw new Error(`Its name field must be exactly the file name without .json.${lookalike ? " The two differ only in whitespace or invisible characters." : ""}`);
   }
   if (document["$schema"] !== undefined && typeof document["$schema"] !== "string") {
@@ -1032,6 +1033,20 @@ function builtInDocument(name: string): Record<string, unknown> | undefined {
     canvas: { background: "G0", foreground: "G4" },
   };
 }
+
+// A palette name in the one form Pi Tone uses: Unicode NFC, the composed form that keyboards type. Some disks
+// and apps store an accented letter in a file name as the letter and a combining accent; that is the same name.
+function toneName(text: string): string {
+  return text.normalize("NFC");
+}
+
+// A file name read as bytes, as text, or undefined when it is not valid UTF-8.
+function fileText(bytes: Buffer): string | undefined {
+  try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); } catch { return undefined; }
+}
+
+// Why two files whose names differ are one palette name.
+const sameNames = "Their names are the same text in different Unicode forms: an accented letter can be stored as one character or as a letter and a separate accent.";
 
 function commandParts(name: string): { command: string; args: string } {
   const space = name.indexOf(" ");
@@ -1476,22 +1491,30 @@ export default function (pi: ExtensionAPI): void {
       throw new Problem(problem.message, problem.fix);
     }
     if (directory !== undefined) {
-      const file = `${name}.json`;
-      const path = join(directory, file);
-      const fileProblem = (message: string, fix: string): Problem => new Problem(message, fix, "user", path);
-      // Only an entry with exactly this name counts, compared as bytes like discovery. On file systems
-      // that ignore letter case, looking up dark.json would also find Dark.json or dark.JSON.
-      let present: boolean;
+      const wanted = `${name}.json`;
+      // Only entries with this name count, compared in NFC like discovery and otherwise exactly. On file
+      // systems that ignore letter case, looking up dark.json would also find Dark.json or dark.JSON. A file
+      // is opened by the name it is stored under: Linux and Windows compare names exactly.
+      let files: string[];
       try {
-        const wanted = Buffer.from(file);
-        present = readdirSync(directory, { encoding: "buffer" }).some((entry) => entry.equals(wanted));
+        files = readdirSync(directory, { encoding: "buffer" }).flatMap((entry) => {
+          const file = fileText(entry);
+          return file !== undefined && toneName(file) === wanted ? [file] : [];
+        });
       } catch (error) {
         if (!missing(error)) {
           const problem = folderIssue(error, command);
           throw new Problem(problem.message, problem.fix);
         }
-        present = false; // The folder was removed since the check above: there is no user palette.
+        files = []; // The folder was removed since the check above: there is no user palette.
       }
+      if (files.length > 1) {
+        throw new Problem(`Your palette folder has ${files.length} files named ${shown(wanted)}. ${sameNames}`,
+          `Keep one of them, then run ${command}.`, "user");
+      }
+      const present = files.length === 1;
+      const path = join(directory, files[0] ?? wanted);
+      const fileProblem = (message: string, fix: string): Problem => new Problem(message, fix, "user", path);
       let stat: ReturnType<typeof lstatSync> | undefined;
       if (present) {
         try { stat = lstatSync(path); } catch (error) {
@@ -1771,26 +1794,34 @@ export default function (pi: ExtensionAPI): void {
   const blockedNames = new Set<string>();
   try {
     const directory = userThemeDirectory(); // No palette folder is the normal first-install state.
+    // Each palette name with the files that have it, in folder order. Names are compared in NFC, so files
+    // share a name only when their names differ in Unicode form alone; then none of them is used.
+    const found = new Map<string, { file: string; message: string | undefined }[]>();
     for (const entry of directory === undefined ? [] : readdirSync(directory, { withFileTypes: true, encoding: "buffer" })) {
       // Only names ending in lowercase .json are palettes; other files are left alone without a message.
       if (!entry.name.subarray(-jsonSuffix.length).equals(jsonSuffix)) continue;
-      let file: string;
-      try { file = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name); } catch {
+      const file = fileText(entry.name);
+      if (file === undefined) {
         warnings.push({ message: `Skipped ${shown(entry.name.toString("utf8"))} in your palette folder: Its name is not valid UTF-8 text. Rename the file, then run /reload.` });
         continue;
       }
-      const name = file.slice(0, -5);
-      const problem = filenameError(file);
+      const name = toneName(file.slice(0, -5));
+      const problem = filenameError(`${name}.json`);
       const message = problem !== undefined ? `${problem} Rename the file, then run /reload.`
         : entry.isSymbolicLink() ? "It is a link. Replace the link with the file itself, then run /reload."
         : !entry.isFile() ? "It is not a regular file. Replace it with a regular JSON file, then run /reload."
         : undefined;
-      if (message === undefined) {
-        byName.set(name, { name }); // Exact names deduplicate; sources are never merged.
-      } else {
-        warnings.push({ name, message: `Skipped ${shown(file)} in your palette folder: ${message}` });
-        blockedNames.add(name); // A file meant as a palette must not let a built-in of the same name take its place.
+      found.set(name, [...(found.get(name) ?? []), { file, message }]);
+    }
+    for (const [name, files] of found) {
+      const only = files.length === 1 ? files[0] : undefined;
+      if (only !== undefined && only.message === undefined) {
+        byName.set(name, { name }); // Sources are never merged: a user file takes the place of a built-in palette.
+        continue;
       }
+      warnings.push({ name, message: only !== undefined ? `Skipped ${shown(only.file)} in your palette folder: ${only.message}`
+        : `Skipped the ${files.length} files named ${shown(name)}.json in your palette folder: ${sameNames} Keep one of them, then run /reload.` });
+      blockedNames.add(name); // A file meant as a palette must not let a built-in of the same name take its place.
     }
   } catch (error) {
     // Unknown folder contents must not expose a built-in palette that a user file may replace.
@@ -1889,21 +1920,24 @@ export default function (pi: ExtensionAPI): void {
         // Pi shows these in this order and highlights the one equal to the text typed, or else the first that starts
         // with it. Like Pi's own suggestions they ignore letter case; those that start with the text as typed come
         // first, so the highlighted one is at the top. Spaces still count, and the command still needs the exact name.
-        const folded = prefix.toLowerCase();
+        // Names and the text typed are compared in NFC.
+        const start = toneName(prefix);
+        const folded = toneName(start.toLowerCase()); // Lowercase letters can compose again, as with J and a caron.
         const typed: { value: string; label: string }[] = [];
         const other: { value: string; label: string }[] = [];
         for (const item of completions) {
-          if (item.value.startsWith(prefix)) typed.push({ ...item });
-          else if (item.value.toLowerCase().startsWith(folded)) other.push({ ...item });
+          if (item.value.startsWith(start)) typed.push({ ...item });
+          else if (toneName(item.value.toLowerCase()).startsWith(folded)) other.push({ ...item });
         }
         const items = [...typed, ...other];
         return items.length === 0 ? null : items;
       },
       handler: async (args, ctx) => {
         if (ctx.mode !== "tui") return;
-        const candidate = candidates.get(args);
+        const rest = toneName(args); // Pi matched the command exactly; the rest of the name is compared in NFC.
+        const candidate = candidates.get(rest);
         if (candidate === undefined) {
-          ctx.ui.notify(noMatch(command, args, candidates), "warning");
+          ctx.ui.notify(noMatch(command, rest, candidates), "warning");
           return;
         }
         if (reloadUnfinished(ctx)) {

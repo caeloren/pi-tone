@@ -39,6 +39,7 @@ A palette's command is `/tone-` followed by its file name without `.json`. Run c
 | `soft gray.json` | `/tone-soft gray` |
 
 - Type `/tone-` to see the palettes; completion suggests matching names. Names can use letters from any language. Names must match exactly, including case and spaces, so `soft gray` and `soft  gray` (two spaces) are different palettes.
+- Pi Tone uses every name in Unicode NFC, the composed form that keyboards normally type. Some Mac disks and apps store an accented letter in a file name as a letter and a separate accent, and copies of such files keep that form; such a name is the same name, and its command uses the composed form.
 - Pi's suggestion list ignores letter case. In the list of commands, Enter runs the highlighted suggestion. For a name with spaces, such as `soft gray`, the list after the first space suggests the rest of the name, and there Enter only fills in the highlighted rest; press Enter again to run it. When two names differ only in case, such as your `Dark.json` and the built-in `dark`, choose with the arrow keys, or press Esc to close the list and then press Enter.
 - `/tone-off` is the only other command.
 - Pi Tone reads a palette when you apply it, so after editing one, run its command again. After adding a palette with a new name, or renaming or deleting one, run `/reload` to update the commands; a renamed file also needs a matching `name`. Adding or deleting your own copy of a built-in palette takes effect the next time you run its command.
@@ -51,6 +52,7 @@ Your palettes must be regular files whose names end in lowercase `.json`. At sta
 - names with whitespace, or the invisible U+FEFF, just before `.json`, such as `soft .json`, and names with no visible characters
 - names with path separators, control characters, line or paragraph separators, or Unicode bidirectional formatting characters, and names that are not valid UTF-8
 - folders and links named `*.json`; these also hide the built-in palette of the same name
+- two or more files with the same name in different Unicode forms; keep one of them. A second such file added after startup makes the palette's command show an error until only one is left
 
 Files with other extensions, such as `dark.JSON` or `notes.txt`, are ignored.
 
@@ -95,7 +97,7 @@ Run `/reload`, then `/tone-soft headings`.
 
 | Property | Meaning |
 |---|---|
-| `name` | Required. The file name without `.json`, exactly |
+| `name` | Required. The file name without `.json`, exactly, compared in NFC as in section 2.2 |
 | `colors` | Optional. The roles to change (section 2.7) |
 | `vars` | Optional. Named values for this file; a variable may refer to another variable |
 | `canvas` | Optional fullscreen canvas (section 2.5) |
@@ -328,6 +330,7 @@ To change the Pi theme under your palette, run `/tone-off`, choose the Pi theme 
 - Another extension that changes Pi's theme replaces the palette, as browsing themes in `/settings` does. If it does so while a session starts, your saved palette may not be restored; run the palette's command again.
 - Exact colors need truecolor output. If your terminal supports truecolor but Pi uses 256 colors, as can happen inside tmux, set `PI_TRUE_COLOR=1`, or set `terminal.trueColor` to `true` in Pi's settings. Terminal apps and their settings, such as transparency, minimum contrast, and how faint text is drawn, also change what you see.
 - There is no automatic contrast adjustment. In the built-in palettes, pending, successful, and failed tool panels share one background, errors and warnings share one color, and the thinking levels use two border colors; rely on Pi's labels and symbols to tell them apart. Transcript search matches other than the current one have the canvas background, so on it only Pi's underline marks them.
+- Pi matches the part of a command before the first space exactly as entered. If that part is in a Unicode form other than NFC, as when it is pasted with separate accents or holds a CJK compatibility ideograph from an input method, the command does not match, and Pi sends the line to the model as an ordinary message; choose the palette from the list that `/tone-` shows instead. After the first space, Pi Tone compares the rest of a name in NFC, whatever its form.
 - Not supported: switching palettes automatically, such as with the system's dark or light mode, and per-project selections.
 
 ### 3.2 When something fails
