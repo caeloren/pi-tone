@@ -8,7 +8,7 @@ Sixteen palettes are built in, and you can add your own as JSON files. Your sele
 
 Pi Tone does not change your terminal's settings, Pi's settings, or Pi's theme files. The only file it writes is your saved selection.
 
-Pi Tone 1.0.0 is verified with Pi 1.7.0; it supports only the latest Pi release, on macOS, Windows, and Linux. Author: `caeloren`. License: [Sustainable Use License 1.0](LICENSE) (`SUL-1.0`).
+Pi Tone 1.0.0 is verified with Pi 1.8.0; it supports only the latest Pi release, on macOS, Windows, and Linux. Author: `caeloren`. License: [Sustainable Use License 1.0](LICENSE) (`SUL-1.0`).
 
 ## 2. Usage
 
@@ -206,7 +206,7 @@ Saved as `blue-dark.json` with `"name": "blue-dark"`, it replaces the built-in `
 
 ### 2.7 Color roles
 
-Pi 1.7.0 has 56 TUI color roles. FG roles color text and BG roles color backgrounds; section 2.6 shows the shade each role uses in the built-in palettes.
+Pi 1.8.0 has 56 TUI color roles. FG roles color text and BG roles color backgrounds; section 2.6 shows the shade each role uses in the built-in palettes.
 
 #### General interface
 
@@ -328,7 +328,7 @@ To change the Pi theme under your palette, run `/tone-off`, choose the Pi theme 
 - It works only in Pi's interactive TUI. In RPC, JSON, and print modes, it shows no messages and does not read, apply, or save palettes or your selection.
 - While a palette is active, Pi's theme handling is paused: Pi does not reload edited Pi theme files or follow your terminal's dark or light changes. `/tone-off` brings it back.
 - Another extension that changes Pi's theme replaces the palette, as browsing themes in `/settings` does. If it does so while a session starts, your saved palette may not be restored; run the palette's command again.
-- Exact colors need truecolor output. If your terminal supports truecolor but Pi uses 256 colors, as can happen inside tmux, set `PI_TRUE_COLOR=1`, or set `terminal.trueColor` to `true` in Pi's settings. Terminal apps and their settings, such as transparency, minimum contrast, and how faint text is drawn, also change what you see.
+- Exact colors need truecolor output. If your terminal supports truecolor but Pi uses 256 colors, as can happen inside tmux or inside GNU screen with its `truecolor` option on, set `PI_TRUE_COLOR=1`, or set `terminal.trueColor` to `true` in Pi's settings. Terminal apps and their settings, such as transparency, minimum contrast, and how faint text is drawn, also change what you see.
 - There is no automatic contrast adjustment. In the built-in palettes, pending, successful, and failed tool panels share one background, errors and warnings share one color, and the thinking levels use two border colors; rely on Pi's labels and symbols to tell them apart. Transcript search matches other than the current one have the canvas background, so on it only Pi's underline marks them.
 - Pi matches the part of a command before the first space exactly as entered. If that part is in a Unicode form other than NFC, as when it is pasted with separate accents or holds a CJK compatibility ideograph from an input method, the command does not match, and Pi sends the line to the model as an ordinary message; choose the palette from the list that `/tone-` shows instead. After the first space, Pi Tone compares the rest of a name in NFC, whatever its form.
 - Not supported: switching palettes automatically, such as with the system's dark or light mode, and per-project selections.
